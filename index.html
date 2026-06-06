@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>FaceAnalyzer — твоя оценка внешности</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background: var(--tg-theme-bg-color, #ffffff);
+            color: var(--tg-theme-text-color, #000000);
+            padding: 20px 16px 40px;
+            transition: background 0.2s, color 0.2s;
+        }
+
+        /* Карточки и градиенты */
+        .card {
+            background: var(--tg-theme-secondary-bg-color, #f0f0f0);
+            border-radius: 28px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.05);
+            backdrop-filter: blur(2px);
+            transition: transform 0.2s ease;
+        }
+
+        .card:hover {
+            transform: translateY(-2px);
+        }
+
+        .glow-text {
+            background: linear-gradient(135deg, #ff9a9e 0%, #fad0c4 100%);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            font-weight: 800;
+        }
+
+        .btn {
+            background: var(--tg-theme-button-color, #2481cc);
+            color: var(--tg-theme-button-text-color, #ffffff);
+            border: none;
+            padding: 14px 20px;
+            border-radius: 40px;
+            font-size: 17px;
+            font-weight: 600;
+            width: 100%;
+            margin: 8px 0;
+            transition: all 0.2s ease;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+
+        .btn:active {
+            transform: scale(0.97);
+            opacity: 0.8;
+        }
+
+        .btn-outline {
+            background: transparent;
+            border: 1.5px solid var(--tg-theme-button-color, #2481cc);
+            color: var(--tg-theme-button-color, #2481cc);
+        }
+
+        .preview-container {
+            position: relative;
+            margin: 16px 0;
+            border-radius: 32px;
+            overflow: hidden;
+            background: var(--tg-theme-secondary-bg-color, #eaeaea);
+        }
+
+        .preview-img {
+            width: 100%;
+            max-height: 320px;
+            object-fit: cover;
+            display: block;
+            transition: opacity 0.3s;
+        }
+
+        .loading-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.7);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            gap: 12px;
+            backdrop-filter: blur(8px);
+            border-radius: 32px;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s;
+        }
+
+        .loading-overlay.active {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        .spinner {
+            width: 48px;
+            height: 48px;
+            border: 4px solid rgba(255,255,255,0.3);
+            border-top: 4px solid white;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .metric-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
+            margin: 16px 0;
+        }
+
+        .metric {
+            background: var(--tg-theme-bg-color, white);
+            padding: 12px;
+            border-radius: 24px;
+            text-align: center;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.05);
+        }
+
+        .metric-value {
+            font-size: 28px;
+            font-weight: 800;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+
+        .tips {
+            font-size: 14px;
+            line-height: 1.4;
+            color: var(--tg-theme-hint-color, #666);
+            margin-top: 12px;
+            padding-left: 20px;
+        }
+
+        .brand {
+            text-align: center;
+            margin-bottom: 24px;
+            font-size: 24px;
+            font-weight: 800;
+            letter-spacing: -0.5px;
+        }
+
+        footer {
+            text-align: center;
+            font-size: 12px;
+            margin-top: 32px;
+            color: var(--tg-theme-hint-color, #888);
+        }
+
+        @media (prefers-color-scheme: dark) {
+            .metric { background: #1c1c1e; }
+        }
+    </style>
+</head>
+<body>
+    <div class="brand">
+        <span class="glow-text">✨ FaceAnalyzer</span>
+    </div>
+
+    <div class="card">
+        <div style="text-align: center; margin-bottom: 12px;">
+            📸 <strong>Загрузи или сними фото анфас</strong>
+        </div>
+        <input type="file" id="fileInput" accept="image/jpeg,image/png" style="display: none;">
+        <button class="btn" id="pickBtn">📁 Выбрать из галереи</button>
+        <button class="btn btn-outline" id="cameraBtn" style="display: none;">📷 Снять на камеру</button>
+        
+        <div class="preview-container" id="previewContainer" style="display: none;">
+            <img id="previewImg" class="preview-img" alt="Preview">
+            <div id="loadingOverlay" class="loading-overlay">
+                <div class="spinner"></div>
+                <div style="color: white;">Анализируем лицо...</div>
+            </div>
+        </div>
+        
+        <button id="sendBtn" class="btn" style="background: #28a745; margin-top: 12px;" disabled>🚀 Отправить на анализ</button>
+    </div>
+
+    <div id="resultSection" style="display: none;">
+        <!-- Сюда динамически подставится результат -->
+    </div>
+
+    <footer>
+        ⚡ Результат появится в чате с ботом<br>
+        Анализ использует нейросеть MediaPipe
+    </footer>
+
+    <script>
+        const tg = window.Telegram.WebApp;
+        tg.expand();
+        tg.ready();
+
+        let currentBase64 = null;
+        const fileInput = document.getElementById('fileInput');
+        const pickBtn = document.getElementById('pickBtn');
+        const cameraBtn = document.getElementById('cameraBtn');
+        const previewContainer = document.getElementById('previewContainer');
+        const previewImg = document.getElementById('previewImg');
+        const loadingOverlay = document.getElementById('loadingOverlay');
+        const sendBtn = document.getElementById('sendBtn');
+        const resultSection = document.getElementById('resultSection');
+
+        // Поддержка камеры (если есть)
+        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+            cameraBtn.style.display = 'flex';
+        }
+
+        pickBtn.onclick = () => fileInput.click();
+        cameraBtn.onclick = () => {
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = 'image/*';
+            input.capture = 'environment';
+            input.onchange = (e) => handleFile(e.target.files[0]);
+            input.click();
+        };
+
+        fileInput.onchange = (e) => {
+            if (e.target.files.length) handleFile(e.target.files[0]);
+        };
+
+        function handleFile(file) {
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                currentBase64 = ev.target.result.split(',')[1];
+                previewImg.src = ev.target.result;
+                previewContainer.style.display = 'block';
+                sendBtn.disabled = false;
+                resultSection.style.display = 'none';
+            };
+            reader.readAsDataURL(file);
+        }
+
+        sendBtn.onclick = async () => {
+            if (!currentBase64) return;
+            loadingOverlay.classList.add('active');
+            sendBtn.disabled = true;
+            try {
+                // Отправляем данные боту через WebApp
+                tg.sendData(JSON.stringify({ photo: currentBase64 }));
+                // Показываем сообщение, что отправлено
+                setTimeout(() => {
+                    loadingOverlay.classList.remove('active');
+                    resultSection.innerHTML = `
+                        <div class="card" style="text-align:center">
+                            ✅ <strong>Фото отправлено!</strong><br>
+                            Результат появится в чате с ботом через несколько секунд.
+                        </div>
+                    `;
+                    resultSection.style.display = 'block';
+                    sendBtn.disabled = false;
+                }, 500);
+            } catch (err) {
+                loadingOverlay.classList.remove('active');
+                alert('Ошибка отправки');
+                sendBtn.disabled = false;
+            }
+        };
+
+        // Красивое приветствие
+        if (tg.initDataUnsafe && tg.initDataUnsafe.user) {
+            const firstName = tg.initDataUnsafe.user.first_name || '';
+            document.querySelector('.brand').innerHTML = `<span class="glow-text">✨ Привет, ${firstName} ✨</span>`;
+        }
+    </script>
+</body>
+</html>
